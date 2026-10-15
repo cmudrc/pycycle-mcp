@@ -75,6 +75,27 @@ def read_from_cpacs(
         except ValueError:
             cd_aero_mach = None
 
+    # A design thrust the file states for its engine (written with its source
+    # by the study's precompute step, 2026-10-15) outranks the drag of the last
+    # SU2 run: it is an aircraft property, while the last run is whatever ran
+    # last. The bypass ratio stated there is used when the engine block gives none.
+    sizing_el = root.find(".//vehicles/aircraft/model/analysisResults/engineSizing")
+    design_thrust_file_lbf = None
+    design_thrust_source = None
+    if sizing_el is not None:
+        dt = sizing_el.findtext("designThrustN")
+        try:
+            design_thrust_file_lbf = float(dt) * 0.224809 if dt else None
+        except ValueError:
+            design_thrust_file_lbf = None
+        design_thrust_source = (sizing_el.findtext("designThrustSource") or "").strip() or None
+        bpr_txt = sizing_el.findtext("bypassRatio")
+        if bpr00 is None and bpr_txt:
+            try:
+                bpr00 = float(bpr_txt)
+            except ValueError:
+                pass
+
     # No default. 122.4 m2 is the D150's wing area, and defaulting to it meant
     # any file without a reference area was sized as if it were a D150.
     ref_area_el = root.find(".//vehicles/aircraft/model/reference/area")
@@ -90,10 +111,29 @@ def read_from_cpacs(
         "opr00": opr00,
         "cd_from_aero": cd_from_aero,
         "cd_aero_mach": cd_aero_mach,
+        "design_thrust_file_lbf": design_thrust_file_lbf,
+        "design_thrust_source": design_thrust_source,
         "ref_area_m2": ref_area,
         "mach": fc.get("mach", 0.78),
         "altitude_ft": fc.get("altitude_ft", 35000.0),
     }
+
+
+def design_thrust_basis(inputs: dict[str, Any]) -> str:
+    """Say what the design thrust rests on, in precedence order."""
+    if inputs.get("design_thrust_lbf") is not None:
+        return f"design thrust given by the caller: {float(inputs['design_thrust_lbf']) * 4.44822:,.0f} N"
+    if inputs.get("design_thrust_file_lbf") is not None:
+        src = inputs.get("design_thrust_source") or "source not stated"
+        return f"design thrust stated in the file (analysisResults/engineSizing): {float(inputs['design_thrust_file_lbf']) * 4.44822:,.0f} N; {src}"
+    if inputs.get("cd_from_aero") is not None:
+        return (
+            f"sized to the drag of the last SU2 run in the file (CD {float(inputs['cd_from_aero']):.5g} at "
+            f"Mach {inputs.get('cd_aero_mach')}); a later run would change it"
+        )
+    if inputs.get("thrust00_N"):
+        return f"the file's take-off thrust {float(inputs['thrust00_N']):,.0f} N derated to 30 percent for cruise"
+    return "no basis: nothing to size the engine from"
 
 
 def _compute_thrust_required(cd: float, mach: float, altitude_ft: float, ref_area_m2: float) -> float:
@@ -128,7 +168,9 @@ def _aero_mach_mismatch(inputs: dict[str, Any]) -> dict[str, Any] | None:
     Mach; altitude does not enter, since the inviscid coefficient does not
     depend on it and the conversion to thrust uses this run's altitude.
     """
-    if inputs.get("design_thrust_lbf") is not None or inputs.get("cd_from_aero") is None:
+    if inputs.get("design_thrust_lbf") is not None or inputs.get("design_thrust_file_lbf") is not None:
+        return None
+    if inputs.get("cd_from_aero") is None:
         return None
     aero_mach = inputs.get("cd_aero_mach")
     if aero_mach is None or aero_mach <= 0:
@@ -186,12 +228,15 @@ def _run_real_pycycle(inputs: dict[str, Any]) -> dict[str, Any]:
         if inputs.get("bpr00") is not None:
             input_values["splitter.BPR"] = float(inputs["bpr00"])
 
-        # Explicit design-thrust override takes priority (used by the
-        # engine-resizing / cruise-match skills to drive the cycle to a
-        # specific sizing point).  Falls back to the aero-drag estimate, then
-        # the CPACS thrust00 value, then a default.
+        # Sizing precedence: an explicit design thrust from the caller, then a
+        # design thrust the file states for its engine, then the drag of the
+        # last aero run, then the file's take-off thrust derated to cruise.
+        # Which one applied is reported as sizing_basis.
+        sizing_basis = design_thrust_basis(inputs)
         if inputs.get("design_thrust_lbf") is not None:
             input_values["Fn_DES"] = float(inputs["design_thrust_lbf"])
+        elif inputs.get("design_thrust_file_lbf") is not None:
+            input_values["Fn_DES"] = float(inputs["design_thrust_file_lbf"])
         elif inputs.get("cd_from_aero") is not None:
             cd_in = float(inputs["cd_from_aero"])
             if cd_in <= 0.0 or cd_in > 20.0:
@@ -336,6 +381,7 @@ def _run_real_pycycle(inputs: dict[str, Any]) -> dict[str, Any]:
             "engine_uid": inputs.get("engine_uid"),
             "engine_name": inputs.get("engine_name", "unknown"),
             "Fn_DES_lbf": round(float(input_values["Fn_DES"]), 2),
+            "sizing_basis": sizing_basis,
             "Fn_N": round(float(fn) * 4.44822, 2),
             "Fn_lbf": round(float(fn), 2),
             "Fg_N": round(float(fg) * 4.44822, 2),
@@ -390,6 +436,8 @@ def write_to_cpacs(cpacs_xml: str, results: dict[str, Any]) -> str:
         ET.SubElement(mcp_el, "mach").text = str(results.get("mach", 0.0))
         ET.SubElement(mcp_el, "altitudeFt").text = str(results.get("altitude_ft", 0.0))
         ET.SubElement(mcp_el, "Fn_N").text = str(results.get("Fn_N", 0.0))
+        if results.get("sizing_basis"):
+            ET.SubElement(mcp_el, "sizingBasis").text = str(results["sizing_basis"])
         ET.SubElement(mcp_el, "Fn_lbf").text = str(results.get("Fn_lbf", 0.0))
         ET.SubElement(mcp_el, "Fg_N").text = str(results.get("Fg_N", 0.0))
         ET.SubElement(mcp_el, "TSFC_lb_lbf_hr").text = str(results.get("TSFC_lb_lbf_hr", 0.0))
