@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass
 from typing import Literal
 
-from fastmcp.server import FastMCP
+from fastmcp import FastMCP
 
 
 @dataclass

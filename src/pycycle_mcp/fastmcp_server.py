@@ -6,8 +6,8 @@ import logging
 from collections.abc import Callable
 from typing import Any, Literal, TypedDict, TypeVar, Unpack, cast
 
-from fastmcp.server import FastMCP
-from fastmcp.tools.tool import FunctionTool
+from fastmcp import FastMCP
+from fastmcp.tools import FunctionTool
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel
 
@@ -73,7 +73,7 @@ def _register_tools(server: FastMCP) -> None:
             tools.ping,
             name="ping",
             description="Simple healthcheck for the pyCycle MCP server.",
-            annotations=ToolAnnotations(title="Ping", readOnlyHint=True),
+            annotations=ToolAnnotations(title="Ping", read_only_hint=True),
             output_schema=PingResponse.model_json_schema(),
         )
     )
@@ -107,7 +107,7 @@ def _register_tools(server: FastMCP) -> None:
         description="Close a pyCycle session and free resources.",
         tags={"pycycle", "session"},
         output_schema=CloseCycleModelResponse.model_json_schema(),
-        annotations=ToolAnnotations(title="Close cycle model", destructiveHint=True),
+        annotations=ToolAnnotations(title="Close cycle model", destructive_hint=True),
     )
     def close_cycle_model_tool(session_id: str) -> dict[str, Any]:
         response = tools.create_model.close_cycle_model({"session_id": session_id})
@@ -119,7 +119,7 @@ def _register_tools(server: FastMCP) -> None:
         description="Return a succinct summary of the current cycle model.",
         tags={"pycycle", "summary"},
         output_schema=CycleSummaryResponse.model_json_schema(),
-        annotations=ToolAnnotations(title="Get cycle summary", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Get cycle summary", read_only_hint=True),
     )
     def get_cycle_summary_tool(session_id: str) -> dict[str, Any]:
         response = tools.create_model.get_cycle_summary({"session_id": session_id})
@@ -131,7 +131,7 @@ def _register_tools(server: FastMCP) -> None:
         description="List variables in the cycle model.",
         tags={"pycycle", "variables"},
         output_schema=ListVariablesResponse.model_json_schema(),
-        annotations=ToolAnnotations(title="List variables", readOnlyHint=True),
+        annotations=ToolAnnotations(title="List variables", read_only_hint=True),
     )
     def list_variables_tool(
         session_id: str,
@@ -173,7 +173,7 @@ def _register_tools(server: FastMCP) -> None:
         description="Fetch values for one or more outputs after a run.",
         tags={"pycycle", "variables"},
         output_schema=GetOutputsResponse.model_json_schema(),
-        annotations=ToolAnnotations(title="Get outputs", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Get outputs", read_only_hint=True),
     )
     def get_outputs_tool(
         session_id: str,
@@ -236,7 +236,7 @@ def _register_tools(server: FastMCP) -> None:
         description="Compute total derivatives using OpenMDAO.",
         tags={"pycycle", "derivatives"},
         output_schema=ComputeTotalsResponse.model_json_schema(),
-        annotations=ToolAnnotations(title="Compute totals", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Compute totals", read_only_hint=True),
     )
     def compute_totals_tool(
         session_id: str,

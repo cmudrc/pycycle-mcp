@@ -1,6 +1,7 @@
 """The engine is sized, in order, to a caller's design thrust, then a design
 thrust the file states, then the drag of the last run, then the take-off
 thrust; and the result says which."""
+
 from pycycle_mcp import cpacs_adapter as a
 
 CPACS = """<?xml version="1.0"?>
@@ -25,7 +26,9 @@ def test_file_design_thrust_is_read_with_its_source_and_bypass_ratio():
 def test_precedence_and_basis_text():
     file_inputs = a.read_from_cpacs(CPACS.format(sizing=SIZING), {"mach": 0.78, "altitude_ft": 35000.0})
     assert a.design_thrust_basis(file_inputs).startswith("design thrust stated in the file")
-    assert a.design_thrust_basis({**file_inputs, "design_thrust_lbf": 10000.0}).startswith("design thrust given by the caller")
+    assert a.design_thrust_basis({**file_inputs, "design_thrust_lbf": 10000.0}).startswith(
+        "design thrust given by the caller"
+    )
     drag_only = a.read_from_cpacs(CPACS.format(sizing=""), {"mach": 0.70, "altitude_ft": 35000.0})
     assert a.design_thrust_basis(drag_only).startswith("sized to the drag of the last SU2 run")
     assert a.design_thrust_basis({}) == "no basis: nothing to size the engine from"

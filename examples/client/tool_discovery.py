@@ -2,28 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
-import anyio
+from fastmcp import Client
 
 from pycycle_mcp.fastmcp_server import build_server
 
 
-def _collect_tools() -> dict[str, object]:
+async def _collect_tools() -> dict[str, object]:
     """Collect tool metadata in a stable JSON shape."""
     server = build_server()
-    tools = anyio.run(server.get_tools)
-    tool_names = sorted(tool.name for tool in tools.values())
+    async with Client(server) as client:
+        tools = await client.list_tools()
+    tool_names = sorted(tool.name for tool in tools)
     return {
         "tool_count": len(tool_names),
         "tool_names": tool_names,
     }
 
 
-def main() -> None:
+async def main() -> None:
     """Print discovered tool names as JSON."""
-    print(json.dumps(_collect_tools(), indent=2, sort_keys=True))
+    print(json.dumps(await _collect_tools(), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
