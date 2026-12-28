@@ -6,8 +6,8 @@ import logging
 from collections.abc import Callable
 from typing import Any, Literal, TypedDict, TypeVar, Unpack, cast
 
-from fastmcp.server import FastMCP
-from fastmcp.tools.tool import FunctionTool
+from fastmcp import FastMCP
+from fastmcp.tools import FunctionTool
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel
 
