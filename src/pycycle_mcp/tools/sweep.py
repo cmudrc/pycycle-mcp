@@ -27,7 +27,7 @@ def sweep_inputs(payload: dict[str, object]) -> dict[str, object]:
     try:
         problem, _ = session_manager.get(str(session_id))
         variables = [entry.get("name") for entry in sweep_spec if isinstance(entry, dict)]
-        value_sets = [
+        value_sets: list[list[object]] = [
             entry.get("values", []) if isinstance(entry.get("values"), list) else []
             for entry in sweep_spec
             if isinstance(entry, dict)
